@@ -203,7 +203,8 @@ function trackFromGroup(identifier, item, key, files) {
     albumCover: coverUrl(identifier, item.files),
     license: asText(metadata.licenseurl),
     trackNumber: isFinite(trackNumber) ? trackNumber : 0,
-    formats: files.map(function (file) { return fileExtension(file.name); })
+    formats: files.map(function (file) { return fileExtension(file.name); }),
+    streamFiles: files.map(function (file) { return file.name; })
   };
 }
 

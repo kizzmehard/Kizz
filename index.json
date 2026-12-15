@@ -6,22 +6,23 @@
       "pkg": "com.8spine.module.kizz.all.kizz",
       "file": "kizz-all.js",
       "download": "https://raw.githubusercontent.com/kizzmehard/Kizz/main/modules/kizz-all.js",
-      "version": "v2.0.0",
-      "code": 200,
+      "version": "v2.2.0",
+      "code": 220,
       "type": "MODULE",
       "author": "kizz",
-      "description": "One search for all songs across Audius, Internet Archive, Openverse and Deezer. Full streams first, chart songs fall back to a labelled 30 second preview when no full legal stream exists.",
+      "description": "One fast search for all songs across Audius, Internet Archive and Openverse. Only full main tracks, no previews. Covers and remixes pushed down. Stream links warmed in the background for fast play and fast next track.",
       "tags": [
         "ALL SONGS",
         "FULL",
-        "PREVIEW",
+        "MAIN TRACK",
+        "FAST",
         "FREE"
       ],
       "logo": "",
       "featured": true,
       "trusted": false,
       "nsfw": false,
-      "size": 37801,
+      "size": 38623,
       "lang": "all",
       "folder": "modules",
       "sources": [
@@ -83,7 +84,7 @@
       "featured": false,
       "trusted": false,
       "nsfw": false,
-      "size": 15371,
+      "size": 15438,
       "lang": "all",
       "folder": "modules",
       "sources": [
@@ -96,5 +97,5 @@
       ]
     }
   ],
-  "generated_at": "2026-12-15T19:46:09.190176Z"
+  "generated_at": "2026-12-15T19:55:13.593157Z"
 }

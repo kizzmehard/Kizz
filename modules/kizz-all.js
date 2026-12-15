@@ -1,7 +1,8 @@
 // 8SPINE module: kizz All Songs
-// One search across Audius, Internet Archive, Openverse and Deezer.
-// Full legal streams rank first. Chart songs with no full legal stream
-// fall back to a clearly labelled 30 second Deezer preview.
+// One search across Audius, Internet Archive and Openverse.
+// Only full main tracks. No previews. Fast play and fast next track:
+// stream links for the top results are warmed in the background and
+// cached, and search returns early when the main track is already found.
 // No account and no API key are needed.
 
 const audiusModule = (function () {
@@ -511,7 +512,8 @@ function trackFromGroup(identifier, item, key, files) {
     albumCover: coverUrl(identifier, item.files),
     license: asText(metadata.licenseurl),
     trackNumber: isFinite(trackNumber) ? trackNumber : 0,
-    formats: files.map(function (file) { return fileExtension(file.name); })
+    formats: files.map(function (file) { return fileExtension(file.name); }),
+    streamFiles: files.map(function (file) { return file.name; })
   };
 }
 
@@ -760,10 +762,16 @@ return {
 })();
 
 
-// Combined search across Audius, Internet Archive, Openverse and Deezer.
-// Full tracks rank above previews. Deezer previews are the fallback that
-// makes chart songs findable and playable for 30 seconds when no full
-// legal stream exists in the other catalogs.
+// Combined search across Audius, Internet Archive and Openverse.
+// Only full main tracks are returned. There are no previews.
+// Covers, remixes and other variants are pushed far down so the main
+// track by the real artist wins whenever a full stream exists.
+
+const kizzSearchCache = new Map();
+const kizzStreamCache = new Map();
+const kizzTrackCache = new Map();
+const kizzOpenverseUrls = new Map();
+let kizzAudiusHostsPromise = null;
 
 function kizzText(value) {
   if (value === null || value === undefined) return '';
@@ -834,9 +842,11 @@ function kizzScore(track, query) {
   const combined = titleTokens.concat(artistTokens).sort().join(' ');
   if (combined === tokens.slice().sort().join(' ')) score += 50;
   const variants = ['cover', 'remix', 'bootleg', 'mashup', 'karaoke',
-    'tribute', 'nightcore', 'sped up', 'slowed', 'flip', 'ai cover'];
+    'tribute', 'nightcore', 'sped up', 'slowed', 'flip', 'ai cover',
+    'instrumental', 'live', 'acoustic', 'demo', 'radio edit', 'mix',
+    'version', 'edit', 'rework', 'vip', 'extended'];
   variants.forEach(function (word) {
-    if (title.indexOf(word) !== -1 && phrase.indexOf(word) === -1) score -= 38;
+    if (title.indexOf(word) !== -1 && phrase.indexOf(word) === -1) score -= 45;
   });
   if (!track.preview) score += 35;
   if (track.duration >= 60 && track.duration <= 900) score += 3;
@@ -844,9 +854,30 @@ function kizzScore(track, query) {
   return score;
 }
 
+
+function kizzQueryVariants(query) {
+  const words = kizzText(query).split(/\s+/).filter(Boolean);
+  const variants = [query];
+  if (words.length >= 3) {
+    variants.push(words.slice(0, -2).join(' '));
+  }
+  return Array.from(new Set(variants.filter(function (v) { return v.trim(); })));
+}
+
 async function kizzSearchAudius(query, limit) {
-  const result = await audiusModule.searchTracks(query, limit);
-  return result.tracks.map(function (track) {
+  const variants = kizzQueryVariants(query);
+  const results = await Promise.all(variants.map(function (term, index) {
+    return audiusModule.searchTracks(term, index === 0 ? limit : Math.min(limit, 15))
+      .catch(function () { return { tracks: [] }; });
+  }));
+  const seen = new Set();
+  const merged = [];
+  results.forEach(function (result) {
+    result.tracks.forEach(function (track) {
+      if (!seen.has(track.id)) { seen.add(track.id); merged.push(track); }
+    });
+  });
+  return merged.map(function (track) {
     return Object.assign({}, track, {
       id: 'aud:' + track.id,
       source: 'Audius',
@@ -865,52 +896,6 @@ async function kizzSearchArchive(query, limit) {
   });
 }
 
-async function kizzSearchDeezer(query, limit) {
-  const words = kizzText(query).split(/\s+/).filter(Boolean);
-  const searches = [query];
-  if (words.length >= 3 && words.length <= 8) {
-    for (let split = 1; split < words.length; split++) {
-      const left = words.slice(0, split).join(' ');
-      const right = words.slice(split).join(' ');
-      searches.push('artist:"' + right + '" track:"' + left + '"');
-      searches.push('artist:"' + left + '" track:"' + right + '"');
-    }
-  }
-  const responses = await Promise.all(searches.map(function (term, index) {
-    const url = 'https://api.deezer.com/search?q=' + encodeURIComponent(term) +
-      '&limit=' + (index === 0 ? limit : 5) + '&order=RANKING';
-    return kizzFetchJson(url, 10000).catch(function () { return { data: [] }; });
-  }));
-  const seen = new Set();
-  const rows = [];
-  responses.forEach(function (data) {
-    (data && Array.isArray(data.data) ? data.data : []).forEach(function (row) {
-      if (row && row.id && !seen.has(row.id)) {
-        seen.add(row.id);
-        rows.push(row);
-      }
-    });
-  });
-  return rows.filter(function (row) {
-    return row && row.id && row.title && row.preview;
-  }).map(function (row) {
-    const artist = row.artist || {};
-    const album = row.album || {};
-    return {
-      id: 'dz:' + row.id,
-      title: kizzText(row.title),
-      artist: kizzText(artist.name) || 'Unknown artist',
-      artistId: kizzText(artist.id),
-      album: kizzText(album.title) || 'Deezer',
-      duration: 30,
-      fullDuration: Math.round(Number(row.duration) || 0),
-      albumCover: kizzText(album.cover_xl || album.cover_big || album.cover_medium),
-      source: 'Deezer preview',
-      preview: true
-    };
-  });
-}
-
 async function kizzSearchOpenverse(query, limit) {
   const url = 'https://api.openverse.org/v1/audio/?q=' + encodeURIComponent(query) +
     '&page_size=' + limit + '&license_type=all&filter_dead=false';
@@ -919,6 +904,7 @@ async function kizzSearchOpenverse(query, limit) {
   return rows.filter(function (row) {
     return row && row.id && row.title && row.url;
   }).map(function (row) {
+    kizzOpenverseUrls.set('ov:' + row.id, row.url);
     return {
       id: 'ov:' + row.id,
       title: kizzText(row.title),
@@ -937,27 +923,42 @@ async function kizzSearchTracks(query, limit) {
   const wanted = kizzLimit(limit);
   const text = kizzText(query);
   if (!text) return { tracks: [], total: 0 };
-  const perSource = Math.min(30, Math.max(wanted, 12));
-  const groups = await Promise.all([
-    kizzRace(kizzSearchAudius(text, perSource), 7000, []),
-    kizzRace(kizzSearchArchive(text, perSource), 7000, []),
-    kizzRace(kizzSearchDeezer(text, perSource), 7000, []),
-    kizzRace(kizzSearchOpenverse(text, perSource), 6000, [])
-  ]);
-  const best = new Map();
-  groups.forEach(function (tracks) {
-    tracks.forEach(function (track) {
-      const key = kizzNormalize(track.title) + '|' + kizzNormalize(track.artist);
-      const scored = { track: track, score: kizzScore(track, text) };
-      const existing = best.get(key);
-      if (!existing || scored.score > existing.score) best.set(key, scored);
+  const cacheKey = kizzNormalize(text) + '|' + wanted;
+  const cached = kizzSearchCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.result;
+  const perSource = Math.min(20, Math.max(wanted, 12));
+  const audiusPromise = kizzRace(kizzSearchAudius(text, perSource), 6000, []);
+  const openversePromise = kizzRace(kizzSearchOpenverse(text, perSource), 5000, []);
+  const archivePromise = kizzRace(kizzSearchArchive(text, perSource), 9000, []);
+  const fastGroups = await Promise.all([audiusPromise, openversePromise]);
+  function rank(groups) {
+    const best = new Map();
+    groups.forEach(function (tracks) {
+      tracks.forEach(function (track) {
+        const key = kizzNormalize(track.title) + '|' + kizzNormalize(track.artist);
+        const scored = { track: track, score: kizzScore(track, text) };
+        const existing = best.get(key);
+        if (!existing || scored.score > existing.score) best.set(key, scored);
+      });
     });
-  });
-  const ranked = Array.from(best.values()).sort(function (a, b) {
-    return b.score - a.score;
-  });
+    return Array.from(best.values()).sort(function (a, b) { return b.score - a.score; });
+  }
+  let ranked = rank(fastGroups);
+  const hasMainTrack = ranked.length && ranked[0].score >= 110;
+  if (!hasMainTrack || ranked.length < Math.min(wanted, 6)) {
+    const archiveTracks = await archivePromise;
+    ranked = rank(fastGroups.concat([archiveTracks]));
+  }
   const tracks = ranked.slice(0, wanted).map(function (entry) { return entry.track; });
-  return { tracks: tracks, total: tracks.length };
+  tracks.forEach(function (track) { kizzTrackCache.set(track.id, track); });
+  const result = { tracks: tracks, total: tracks.length };
+  kizzSearchCache.set(cacheKey, { at: Date.now(), result: result });
+  // Warm the stream links for the top results in the background so
+  // pressing play and skipping to the next track feels instant.
+  tracks.slice(0, 8).forEach(function (track) {
+    kizzGetTrackStreamUrl(track.id, 'HIGH').catch(function () {});
+  });
+  return result;
 }
 
 async function kizzVerifyStream(url) {
@@ -973,31 +974,6 @@ async function kizzVerifyStream(url) {
   if (type.indexOf('text/html') !== -1 || type.indexOf('application/json') !== -1) {
     throw new Error('Stream check did not return audio');
   }
-}
-
-async function kizzDeezerStream(id) {
-  const data = await kizzFetchJson(
-    'https://api.deezer.com/track/' + encodeURIComponent(id), 10000);
-  if (!data || !data.preview) throw new Error('Deezer preview is not available');
-  await kizzVerifyStream(data.preview);
-  const artist = data.artist || {};
-  const album = data.album || {};
-  return {
-    streamUrl: data.preview,
-    track: {
-      id: 'dz:' + data.id,
-      title: kizzText(data.title),
-      artist: kizzText(artist.name) || 'Unknown artist',
-      album: kizzText(album.title) || 'Deezer',
-      duration: 30,
-      fullDuration: Math.round(Number(data.duration) || 0),
-      albumCover: kizzText(album.cover_xl || album.cover_big || album.cover_medium),
-      source: 'Deezer preview',
-      preview: true,
-      audioQuality: 'PREVIEW',
-      format: 'MP3'
-    }
-  };
 }
 
 async function kizzOpenverseStream(id) {
@@ -1022,17 +998,75 @@ async function kizzOpenverseStream(id) {
   };
 }
 
+async function kizzAudiusHosts() {
+  if (!kizzAudiusHostsPromise) {
+    kizzAudiusHostsPromise = kizzFetchJson('https://api.audius.co', 6000)
+      .then(function (data) {
+        const hosts = data && Array.isArray(data.data) ? data.data : [];
+        return hosts.length ? hosts : ['https://discoveryprovider.audius.co'];
+      })
+      .catch(function () { return ['https://discoveryprovider.audius.co']; });
+  }
+  return kizzAudiusHostsPromise;
+}
+
 async function kizzResolveStream(id, quality) {
   const text = kizzText(id);
   if (text.indexOf('aud:') === 0) {
+    const known = kizzTrackCache.get(text);
+    if (known) {
+      const hosts = await kizzAudiusHosts();
+      return {
+        streamUrl: hosts[0] + '/v1/tracks/' + encodeURIComponent(text.slice(4)) +
+          '/stream?app_name=8SPINE_Timo_Module',
+        track: Object.assign({}, known, { audioQuality: 'HIGH', format: 'MP3' })
+      };
+    }
     const result = await audiusModule.getTrackStreamUrl(text.slice(4), quality);
     result.track.id = text;
     result.track.source = 'Audius';
     result.track.preview = false;
     return result;
   }
-  if (text.indexOf('dz:') === 0) return kizzDeezerStream(text.slice(3));
-  if (text.indexOf('ov:') === 0) return kizzOpenverseStream(text.slice(3));
+  if (text.indexOf('ov:') === 0) {
+    const knownUrl = kizzOpenverseUrls.get(text);
+    const knownTrack = kizzTrackCache.get(text);
+    if (knownUrl && knownTrack) {
+      return {
+        streamUrl: knownUrl,
+        track: Object.assign({}, knownTrack, { audioQuality: 'HIGH' })
+      };
+    }
+    return kizzOpenverseStream(text.slice(3));
+  }
+  const knownArchive = kizzTrackCache.get(text);
+  if (knownArchive && Array.isArray(knownArchive.streamFiles) &&
+      knownArchive.streamFiles.length && text.indexOf('ia1:') === 0) {
+    const identifier = text.slice(4).split(':')[0];
+    const wantedExt = kizzText(quality).toUpperCase() === 'LOSSLESS'
+      ? ['flac', 'wav', 'aiff', 'mp3', 'm4a', 'ogg']
+      : ['mp3', 'm4a', 'aac', 'ogg', 'flac', 'wav'];
+    let chosen = knownArchive.streamFiles[0];
+    for (let i = 0; i < wantedExt.length; i++) {
+      const match = knownArchive.streamFiles.filter(function (name) {
+        return name.toLowerCase().endsWith('.' + wantedExt[i]);
+      })[0];
+      if (match) { chosen = match; break; }
+    }
+    const encoded = chosen.split('/').map(encodeURIComponent).join('/');
+    const track = Object.assign({}, knownArchive);
+    delete track.formats;
+    delete track.streamFiles;
+    track.source = 'Internet Archive';
+    track.preview = false;
+    track.format = chosen.split('.').pop().toUpperCase();
+    track.audioQuality = track.format === 'FLAC' ? 'LOSSLESS' : 'HIGH';
+    return {
+      streamUrl: 'https://archive.org/download/' +
+        encodeURIComponent(identifier) + '/' + encoded,
+      track: track
+    };
+  }
   const result = await archiveModule.getTrackStreamUrl(text, quality);
   result.track.source = 'Internet Archive';
   result.track.preview = false;
@@ -1040,48 +1074,23 @@ async function kizzResolveStream(id, quality) {
 }
 
 async function kizzGetTrackStreamUrl(id, quality) {
-  return Promise.race([
-    kizzResolveStream(id, quality),
-    new Promise(function (resolve, reject) {
-      setTimeout(function () { reject(new Error('Stream lookup timed out')); }, 20000);
-    })
-  ]);
+  const key = kizzText(id) + '|' + kizzText(quality || 'HIGH');
+  if (!kizzStreamCache.has(key)) {
+    const promise = Promise.race([
+      kizzResolveStream(id, quality),
+      new Promise(function (resolve, reject) {
+        setTimeout(function () { reject(new Error('Stream lookup timed out')); }, 20000);
+      })
+    ]);
+    promise.catch(function () { kizzStreamCache.delete(key); });
+    kizzStreamCache.set(key, promise);
+  }
+  return kizzStreamCache.get(key);
 }
 
 async function kizzGetAlbum(id) {
   const text = kizzText(id);
   if (text.indexOf('aud:') === 0) return audiusModule.getAlbum(text.slice(4));
-  if (text.indexOf('dz:') === 0) {
-    const track = await kizzFetchJson(
-      'https://api.deezer.com/track/' + encodeURIComponent(text.slice(3)), 10000);
-    const albumId = track && track.album ? track.album.id : null;
-    if (!albumId) throw new Error('Deezer album not found');
-    const album = await kizzFetchJson(
-      'https://api.deezer.com/album/' + encodeURIComponent(albumId), 10000);
-    const rows = album && album.tracks && Array.isArray(album.tracks.data)
-      ? album.tracks.data : [];
-    return {
-      album: {
-        id: kizzText(album.id),
-        title: kizzText(album.title),
-        artist: kizzText(album.artist && album.artist.name),
-        albumCover: kizzText(album.cover_xl || album.cover_big)
-      },
-      tracks: rows.filter(function (row) { return row.preview; }).map(function (row) {
-        return {
-          id: 'dz:' + row.id,
-          title: kizzText(row.title),
-          artist: kizzText(row.artist && row.artist.name),
-          album: kizzText(album.title),
-          duration: 30,
-          fullDuration: Math.round(Number(row.duration) || 0),
-          albumCover: kizzText(album.cover_xl || album.cover_big),
-          source: 'Deezer preview',
-          preview: true
-        };
-      })
-    };
-  }
   if (text.indexOf('ov:') === 0) {
     const stream = await kizzOpenverseStream(text.slice(3));
     return {
@@ -1099,9 +1108,9 @@ async function kizzGetAlbum(id) {
 
 async function kizzGetArtist(id) {
   const text = kizzText(id);
-  const result = await kizzSearchTracks(text.replace(/^(aud|dz|ov):/, ''), 20);
+  const result = await kizzSearchTracks(text.replace(/^(aud|ov):/, ''), 20);
   return {
-    artist: { id: text, name: text.replace(/^(aud|dz|ov):/, '') },
+    artist: { id: text, name: text.replace(/^(aud|ov):/, '') },
     tracks: result.tracks
   };
 }
@@ -1109,8 +1118,8 @@ async function kizzGetArtist(id) {
 return {
   id: 'kizz-all-songs',
   name: 'kizz All Songs',
-  version: '2.0.0',
-  labels: ['ALL SONGS', 'FULL', 'PREVIEW'],
+  version: '2.2.0',
+  labels: ['ALL SONGS', 'FULL', 'MAIN TRACK', 'FAST'],
   searchTracks: kizzSearchTracks,
   getTrackStreamUrl: kizzGetTrackStreamUrl,
   getAlbum: kizzGetAlbum,
