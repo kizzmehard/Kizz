@@ -1,0 +1,67 @@
+{
+  "category:modules": [
+    {
+      "id": "audius",
+      "name": "Audius",
+      "pkg": "com.8spine.module.audius.kizz",
+      "file": "audius.js",
+      "download": "https://raw.githubusercontent.com/kizzmehard/Kizz/main/modules/audius.js",
+      "version": "v1.0.0",
+      "code": 100,
+      "type": "MODULE",
+      "author": "kizz",
+      "description": "Fast Audius search and MP3 streaming. Modern indie and electronic music, no account and no key.",
+      "tags": [
+        "FREE",
+        "MP3",
+        "FAST"
+      ],
+      "featured": false,
+      "trusted": false,
+      "nsfw": false,
+      "size": 9486,
+      "lang": "all",
+      "folder": "modules",
+      "sources": [
+        {
+          "name": "Audius",
+          "lang": "all",
+          "id": "audius",
+          "baseUrl": "https://raw.githubusercontent.com/kizzmehard/Kizz/main"
+        }
+      ]
+    },
+    {
+      "id": "internet-archive-audio",
+      "name": "Internet Archive Audio",
+      "pkg": "com.8spine.module.internet.archive.kizz",
+      "file": "internet-archive.js",
+      "download": "https://raw.githubusercontent.com/kizzmehard/Kizz/main/modules/internet-archive.js",
+      "version": "v1.0.0",
+      "code": 100,
+      "type": "MODULE",
+      "author": "kizz",
+      "description": "Internet Archive search with FLAC when available. Classical, jazz and older recordings, no account and no key.",
+      "tags": [
+        "FREE",
+        "FLAC",
+        "MP3"
+      ],
+      "featured": false,
+      "trusted": false,
+      "nsfw": false,
+      "size": 15371,
+      "lang": "all",
+      "folder": "modules",
+      "sources": [
+        {
+          "name": "Internet Archive Audio",
+          "lang": "all",
+          "id": "internet-archive-audio",
+          "baseUrl": "https://raw.githubusercontent.com/kizzmehard/Kizz/main"
+        }
+      ]
+    }
+  ],
+  "generated_at": "2026-12-15T19:27:55Z"
+}
