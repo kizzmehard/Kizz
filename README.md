@@ -1,20 +1,13 @@
 # kizz Module
 
-Add this source in 8SPINE by pasting the index link:
+One module for 8SPINE: **kizz One**.
+
+All kizz sources joined into one module: Audius, Internet Archive and Openverse. Only full main tracks, no previews. Covers and remixes are pushed down so the main track wins. Stream links for the top results are warmed in the background and cached for fast play and fast next track.
+
+kizz One checks for the newest published kizz code on each app start, so updates arrive without reinstalling. An embedded copy is included as a fallback, so playback never depends on the update check.
+
+## Paste link for 8SPINE
 
 https://raw.githubusercontent.com/kizzmehard/Kizz/main/index.json
 
-Or open this deep link on the phone with 8SPINE installed:
-
-eightspine://source?url=https://raw.githubusercontent.com/kizzmehard/Kizz/main/index.json
-
-## Modules
-
-### kizz All Songs
-
-One fast search across Audius, Internet Archive and Openverse. Only full main tracks, no previews. Covers and remixes are pushed down so the main track wins, and stream links for the top results are warmed in the background for fast play and fast next track.
-
-1. Audius. Fast search and MP3 streaming for modern indie and electronic music. No account and no key.
-2. Internet Archive Audio. Archive search with FLAC when the item has it. Classical, jazz and older recordings. No account and no key.
-
-Both modules were live tested on 15 December 2026 for search, stream playback with range support, album lookup and artist lookup.
+Author: kizz

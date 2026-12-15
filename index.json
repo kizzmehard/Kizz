@@ -1,28 +1,29 @@
 {
   "category:modules": [
     {
-      "id": "kizz-all-songs",
-      "name": "kizz All Songs",
-      "pkg": "com.8spine.module.kizz.all.kizz",
-      "file": "kizz-all.js",
-      "download": "https://raw.githubusercontent.com/kizzmehard/Kizz/main/modules/kizz-all.js",
-      "version": "v2.2.0",
-      "code": 220,
+      "id": "kizz-one",
+      "name": "kizz One",
+      "pkg": "com.8spine.module.kizz.one",
+      "file": "kizz-one.js",
+      "download": "https://raw.githubusercontent.com/kizzmehard/Kizz/main/modules/kizz-one.js",
+      "version": "v3.0.0",
+      "code": 300,
       "type": "MODULE",
       "author": "kizz",
-      "description": "One fast search for all songs across Audius, Internet Archive and Openverse. Only full main tracks, no previews. Covers and remixes pushed down. Stream links warmed in the background for fast play and fast next track.",
+      "description": "All kizz sources joined into one module. Only full main tracks, no previews, fast play and fast next track. Checks for the newest kizz code on each app start so updates arrive without reinstalling, with an embedded fallback for reliability.",
       "tags": [
         "ALL SONGS",
         "FULL",
         "MAIN TRACK",
         "FAST",
+        "AUTO UPDATE",
         "FREE"
       ],
       "logo": "",
       "featured": true,
       "trusted": false,
       "nsfw": false,
-      "size": 38623,
+      "size": 41672,
       "lang": "all",
       "folder": "modules",
       "sources": [
@@ -33,69 +34,7 @@
           "baseUrl": "https://raw.githubusercontent.com/kizzmehard/Kizz/main"
         }
       ]
-    },
-    {
-      "id": "audius",
-      "name": "Audius",
-      "pkg": "com.8spine.module.audius.kizz",
-      "file": "audius.js",
-      "download": "https://raw.githubusercontent.com/kizzmehard/Kizz/main/modules/audius.js",
-      "version": "v1.0.0",
-      "code": 100,
-      "type": "MODULE",
-      "author": "kizz",
-      "description": "Fast Audius search and MP3 streaming. Modern indie and electronic music, no account and no key.",
-      "tags": [
-        "FREE",
-        "MP3",
-        "FAST"
-      ],
-      "featured": false,
-      "trusted": false,
-      "nsfw": false,
-      "size": 9486,
-      "lang": "all",
-      "folder": "modules",
-      "sources": [
-        {
-          "name": "Audius",
-          "lang": "all",
-          "id": "audius",
-          "baseUrl": "https://raw.githubusercontent.com/kizzmehard/Kizz/main"
-        }
-      ]
-    },
-    {
-      "id": "internet-archive-audio",
-      "name": "Internet Archive Audio",
-      "pkg": "com.8spine.module.internet.archive.kizz",
-      "file": "internet-archive.js",
-      "download": "https://raw.githubusercontent.com/kizzmehard/Kizz/main/modules/internet-archive.js",
-      "version": "v1.0.0",
-      "code": 100,
-      "type": "MODULE",
-      "author": "kizz",
-      "description": "Internet Archive search with FLAC when available. Classical, jazz and older recordings, no account and no key.",
-      "tags": [
-        "FREE",
-        "FLAC",
-        "MP3"
-      ],
-      "featured": false,
-      "trusted": false,
-      "nsfw": false,
-      "size": 15438,
-      "lang": "all",
-      "folder": "modules",
-      "sources": [
-        {
-          "name": "Internet Archive Audio",
-          "lang": "all",
-          "id": "internet-archive-audio",
-          "baseUrl": "https://raw.githubusercontent.com/kizzmehard/Kizz/main"
-        }
-      ]
     }
   ],
-  "generated_at": "2026-12-15T19:55:13.593157Z"
+  "generated_at": "2026-12-15T20:24:01.186389Z"
 }
