@@ -845,10 +845,10 @@ function kizzScore(track, query) {
   if (combined === tokens.slice().sort().join(' ')) score += 50;
   const variants = ['cover', 'remix', 'bootleg', 'mashup', 'karaoke',
     'tribute', 'nightcore', 'sped up', 'slowed', 'flip', 'ai cover',
-    'instrumental', 'live', 'acoustic', 'demo', 'radio edit', 'mix',
+    'instrumental', 'acapella', 'a cappella', 'live', 'acoustic', 'demo', 'radio edit', 'mix',
     'version', 'edit', 'rework', 'vip', 'extended'];
   variants.forEach(function (word) {
-    if (title.indexOf(word) !== -1 && phrase.indexOf(word) === -1) score -= 45;
+    if (title.indexOf(word) !== -1 && phrase.indexOf(word) === -1) score -= 90;
   });
   if (!track.preview) score += 35;
   if (track.duration >= 60 && track.duration <= 900) score += 3;
@@ -1044,10 +1044,39 @@ function kizzCanonicalScore(track, canonical) {
   return score;
 }
 
+// Starter tracks so the module is never an empty screen. An empty
+// search, or searching afrobeats, instantly returns verified full
+// main tracks in Timo taste, ready to tap. Each id and stream file
+// was checked live on 2026-12-16. Normal searches are unchanged.
+const KIZZ_STARTER_TRACKS = [
+  { id: 'ia1:omah-lay-godly_202610:omah%20lay%20-%20godly', title: 'Godly', artist: 'Omah Lay', album: 'Godly', duration: 175, albumCover: 'https://archive.org/download/omah-lay-godly_202610/__ia_thumb.jpg', streamFiles: ['Omah Lay - Godly.mp3'], source: 'Internet Archive', preview: false },
+  { id: 'ia1:essence-256k-1:essence(256k)', title: 'Essence', artist: 'Wizkid', album: 'Essence', duration: 248, albumCover: 'https://archive.org/download/essence-256k-1/__ia_thumb.jpg', streamFiles: ['Essence(256k).mp3'], source: 'Internet Archive', preview: false },
+  { id: 'ia1:calm-down-trendhubnaija.com:calm%20down%20%7C%7C%20trendhubnaija.com', title: 'Calm Down', artist: 'Rema', album: 'Calm Down', duration: 220, albumCover: 'https://archive.org/download/calm-down-trendhubnaija.com/__ia_thumb.jpg', streamFiles: ['Calm Down || Trendhubnaija.com.mp3'], source: 'Internet Archive', preview: false },
+  { id: 'aud:3G2OXJB', title: 'Unavailable', artist: 'Davido', album: 'Unavailable', duration: 169, albumCover: 'https://v.monophonic.digital/content/01J4030YZ3TC2HK0QC7GBDAGE7/1000x1000.jpg', source: 'Audius', preview: false },
+  { id: 'aud:02bMyYV', title: 'Rush', artist: 'Ayra Starr', album: 'Rush', duration: 185, albumCover: 'https://audius-content-7.figment.io/content/QmaA3kf7WGvJEKdgoMhjghLZwCAKgXwqgboo3wjCTPEnQA/1000x1000.jpg', source: 'Audius', preview: false },
+  { id: 'ia1:omah-lay-soso_202610:omah%20lay%20-%20soso', title: 'Soso', artist: 'Omah Lay', album: 'Soso', duration: 185, albumCover: 'https://archive.org/download/omah-lay-soso_202610/__ia_thumb.jpg', streamFiles: ['Omah Lay - Soso.mp3'], source: 'Internet Archive', preview: false },
+  { id: 'aud:Jbk7p', title: 'African Queen', artist: '2Baba', album: 'African Queen', duration: 264, albumCover: 'https://v.monophonic.digital/content/QmPi5eMULBb5Taze7puyehkyn9NDh1nAn3aCc2vDFX9pEd/1000x1000.jpg', source: 'Audius', preview: false }
+];
+
+async function kizzStarterTracks(limit) {
+  const wanted = kizzLimit(limit);
+  const shown = KIZZ_STARTER_TRACKS.slice(0, wanted).map(function (track) {
+    return Object.assign({}, track);
+  });
+  shown.forEach(function (track) {
+    kizzTrackCache.set(track.id, track);
+    kizzGetTrackStreamUrl(track.id, 'HIGH').catch(function () {});
+  });
+  return { tracks: shown, total: shown.length };
+}
+
 async function kizzSearchTracks(query, limit) {
   const wanted = kizzLimit(limit);
   const text = kizzText(query);
-  if (!text) return { tracks: [], total: 0 };
+  const normalizedQuery = kizzNormalize(text);
+  if (!text || normalizedQuery === 'afrobeats' || normalizedQuery === 'afrobeat') {
+    return kizzStarterTracks(wanted);
+  }
   const cacheKey = kizzNormalize(text) + '|' + wanted;
   const cached = kizzSearchCache.get(cacheKey);
   if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.result;
@@ -1316,10 +1345,15 @@ async function kizzGetArtist(id) {
 return {
   id: 'kizz-all-songs',
   name: 'kizz All Songs',
-  version: '2.5.0',
+  version: '2.6.0',
   labels: ['ALL SONGS', 'FULL', 'MAIN TRACK', 'FAST'],
   searchTracks: kizzSearchTracks,
   getTrackStreamUrl: kizzGetTrackStreamUrl,
   getAlbum: kizzGetAlbum,
-  getArtist: kizzGetArtist
+  getArtist: kizzGetArtist,
+  getHome: kizzStarterTracks,
+  getTrending: kizzStarterTracks,
+  getPopular: kizzStarterTracks,
+  getRecommendations: kizzStarterTracks,
+  browse: kizzStarterTracks
 };
