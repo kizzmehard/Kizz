@@ -2,7 +2,7 @@
 
 One module for 8SPINE: **kizz One**.
 
-All kizz sources joined into one module: Audius, Internet Archive and Openverse. Only full main tracks, no previews. Covers and remixes are pushed down so the main track wins. Stream links for the top results are warmed in the background and cached for fast play and fast next track.
+All kizz sources joined into one module: Audius, Internet Archive, Openverse and Wikimedia Commons. Only full main tracks, no previews. Covers and remixes are pushed down so the main track wins. Stream links for the top results are warmed in the background and cached for fast play and fast next track.
 
 kizz One checks for the newest published kizz code on each app start, so updates arrive without reinstalling. An embedded copy is included as a fallback, so playback never depends on the update check.
 

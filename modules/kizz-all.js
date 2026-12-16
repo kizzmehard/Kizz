@@ -1,5 +1,5 @@
 // 8SPINE module: kizz All Songs
-// One search across Audius, Internet Archive and Openverse.
+// One search across Audius, Internet Archive, Openverse and Wikimedia Commons.
 // Only full main tracks. No previews. Fast play and fast next track:
 // stream links for the top results are warmed in the background and
 // cached, and search returns early when the main track is already found.
@@ -762,7 +762,7 @@ return {
 })();
 
 
-// Combined search across Audius, Internet Archive and Openverse.
+// Combined search across Audius, Internet Archive, Openverse and Wikimedia Commons.
 // Only full main tracks are returned. There are no previews.
 // Covers, remixes and other variants are pushed far down so the main
 // track by the real artist wins whenever a full stream exists.
@@ -771,6 +771,7 @@ const kizzSearchCache = new Map();
 const kizzStreamCache = new Map();
 const kizzTrackCache = new Map();
 const kizzOpenverseUrls = new Map();
+const kizzCommonsUrls = new Map();
 let kizzAudiusHostsPromise = null;
 
 function kizzText(value) {
@@ -919,6 +920,43 @@ async function kizzSearchOpenverse(query, limit) {
   });
 }
 
+
+async function kizzSearchCommons(query, limit) {
+  const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json' +
+    '&generator=search&gsrsearch=' + encodeURIComponent('filetype:audio ' + query) +
+    '&gsrnamespace=6&gsrlimit=' + limit +
+    '&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=500';
+  const data = await kizzFetchJson(url, 8000);
+  const pages = data && data.query && data.query.pages
+    ? Object.values(data.query.pages) : [];
+  return pages.map(function (page) {
+    const info = page.imageinfo && page.imageinfo[0];
+    if (!info || !info.url) return null;
+    const mime = kizzText(info.mime).toLowerCase();
+    if (mime.indexOf('audio/') !== 0 && mime !== 'application/ogg') return null;
+    if (mime.indexOf('midi') !== -1) return null;
+    const streamUrl = info.url.split('?')[0];
+    const title = kizzText(page.title).replace(/^File:/, '')
+      .replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' ');
+    const meta = info.extmetadata || {};
+    const artist = kizzText(meta.Artist && meta.Artist.value)
+      .replace(/<[^>]+>/g, '').trim() || 'Wikimedia Commons';
+    const id = 'wm:' + encodeURIComponent(page.title);
+    kizzCommonsUrls.set(id, streamUrl);
+    return {
+      id: id,
+      title: title,
+      artist: artist,
+      album: 'Wikimedia Commons',
+      duration: 0,
+      albumCover: kizzText(info.thumburl),
+      source: 'Wikimedia Commons',
+      preview: false,
+      license: kizzText(meta.LicenseShortName && meta.LicenseShortName.value)
+    };
+  }).filter(Boolean);
+}
+
 async function kizzSearchTracks(query, limit) {
   const wanted = kizzLimit(limit);
   const text = kizzText(query);
@@ -929,8 +967,9 @@ async function kizzSearchTracks(query, limit) {
   const perSource = Math.min(20, Math.max(wanted, 12));
   const audiusPromise = kizzRace(kizzSearchAudius(text, perSource), 6000, []);
   const openversePromise = kizzRace(kizzSearchOpenverse(text, perSource), 5000, []);
+  const commonsPromise = kizzRace(kizzSearchCommons(text, perSource), 5000, []);
   const archivePromise = kizzRace(kizzSearchArchive(text, perSource), 9000, []);
-  const fastGroups = await Promise.all([audiusPromise, openversePromise]);
+  const fastGroups = await Promise.all([audiusPromise, openversePromise, commonsPromise]);
   function rank(groups) {
     const best = new Map();
     groups.forEach(function (tracks) {
@@ -1028,6 +1067,24 @@ async function kizzResolveStream(id, quality) {
     result.track.preview = false;
     return result;
   }
+  if (text.indexOf('wm:') === 0) {
+    const knownUrl = kizzCommonsUrls.get(text);
+    const knownTrack = kizzTrackCache.get(text);
+    if (knownUrl && knownTrack) {
+      return {
+        streamUrl: knownUrl,
+        track: Object.assign({}, knownTrack, { audioQuality: 'HIGH' })
+      };
+    }
+    const found = await kizzSearchCommons(
+      decodeURIComponent(text.slice(3)).replace(/^File:/, ''), 5);
+    const match = found.filter(function (track) { return track.id === text; })[0] || found[0];
+    if (!match) throw new Error('Wikimedia Commons track not found');
+    return {
+      streamUrl: kizzCommonsUrls.get(match.id),
+      track: Object.assign({}, match, { audioQuality: 'HIGH' })
+    };
+  }
   if (text.indexOf('ov:') === 0) {
     const knownUrl = kizzOpenverseUrls.get(text);
     const knownTrack = kizzTrackCache.get(text);
@@ -1091,6 +1148,24 @@ async function kizzGetTrackStreamUrl(id, quality) {
 async function kizzGetAlbum(id) {
   const text = kizzText(id);
   if (text.indexOf('aud:') === 0) return audiusModule.getAlbum(text.slice(4));
+  if (text.indexOf('wm:') === 0) {
+    const knownUrl = kizzCommonsUrls.get(text);
+    const knownTrack = kizzTrackCache.get(text);
+    if (knownUrl && knownTrack) {
+      return {
+        streamUrl: knownUrl,
+        track: Object.assign({}, knownTrack, { audioQuality: 'HIGH' })
+      };
+    }
+    const found = await kizzSearchCommons(
+      decodeURIComponent(text.slice(3)).replace(/^File:/, ''), 5);
+    const match = found.filter(function (track) { return track.id === text; })[0] || found[0];
+    if (!match) throw new Error('Wikimedia Commons track not found');
+    return {
+      streamUrl: kizzCommonsUrls.get(match.id),
+      track: Object.assign({}, match, { audioQuality: 'HIGH' })
+    };
+  }
   if (text.indexOf('ov:') === 0) {
     const stream = await kizzOpenverseStream(text.slice(3));
     return {
@@ -1118,7 +1193,7 @@ async function kizzGetArtist(id) {
 return {
   id: 'kizz-all-songs',
   name: 'kizz All Songs',
-  version: '2.2.0',
+  version: '2.3.0',
   labels: ['ALL SONGS', 'FULL', 'MAIN TRACK', 'FAST'],
   searchTracks: kizzSearchTracks,
   getTrackStreamUrl: kizzGetTrackStreamUrl,
