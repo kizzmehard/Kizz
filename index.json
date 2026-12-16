@@ -6,11 +6,11 @@
       "pkg": "com.8spine.module.kizz.one",
       "file": "kizz-one.js",
       "download": "https://raw.githubusercontent.com/kizzmehard/Kizz/main/modules/kizz-one.js",
-      "version": "v3.2.0",
-      "code": 320,
+      "version": "v3.3.0",
+      "code": 330,
       "type": "MODULE",
       "author": "kizz",
-      "description": "All kizz sources joined into one module: Audius, Internet Archive, Openverse, Wikimedia Commons and hearthis.at. Only full main tracks, no previews, fast play and fast next track. Checks for the newest kizz code on each app start so updates arrive without reinstalling, with an embedded fallback for reliability.",
+      "description": "All kizz sources joined into one module: Audius, Internet Archive, Openverse, Wikimedia Commons and hearthis.at. Exact song identification first so the real main track wins. Only full main tracks, no previews, fast play and fast next track. Updates arrive on app start without reinstalling, with an embedded fallback.",
       "tags": [
         "ALL SONGS",
         "FULL",
@@ -23,7 +23,7 @@
       "featured": true,
       "trusted": false,
       "nsfw": false,
-      "size": 46782,
+      "size": 49705,
       "lang": "all",
       "folder": "modules",
       "sources": [
@@ -36,5 +36,5 @@
       ]
     }
   ],
-  "generated_at": "2026-12-16T05:55:59.483866Z"
+  "generated_at": "2026-12-16T06:04:25.101207Z"
 }

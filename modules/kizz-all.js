@@ -1,6 +1,7 @@
 // 8SPINE module: kizz All Songs
 // One search across Audius, Internet Archive, Openverse, Wikimedia
 // Commons and hearthis.at. Only full main tracks. No previews.
+// Exact song identification first, so the real main track wins.
 // Fast play and fast next track through warmed and cached stream links.
 // No account and no API key are needed.
 
@@ -987,6 +988,62 @@ async function kizzSearchHearthis(query, limit) {
   });
 }
 
+
+async function kizzIdentify(query) {
+  // Metadata only: identify the exact song and artist so the legal
+  // sources can be searched and ranked against the real main track.
+  // No preview stream from this catalog is ever returned.
+  try {
+    const url = 'https://api.deezer.com/search?q=' + encodeURIComponent(query) +
+      '&limit=5&order=RANKING';
+    const data = await kizzFetchJson(url, 4000);
+    const rows = data && Array.isArray(data.data) ? data.data : [];
+    const tokens = kizzNormalize(query).split(' ').filter(function (t) { return t.length > 1; });
+    let best = null;
+    rows.forEach(function (row) {
+      if (!row || !row.title || !row.artist) return;
+      const title = kizzNormalize(row.title);
+      const artist = kizzNormalize(row.artist.name);
+      let hits = 0;
+      tokens.forEach(function (token) {
+        if (title.indexOf(token) !== -1 || artist.indexOf(token) !== -1) hits++;
+      });
+      const score = hits * 10 + Math.min(10, (Number(row.rank) || 0) / 100000);
+      if (!best || score > best.score) {
+        best = {
+          score: score,
+          title: kizzText(row.title),
+          artist: kizzText(row.artist.name),
+          duration: Math.round(Number(row.duration) || 0)
+        };
+      }
+    });
+    if (best && tokens.length && best.score >= tokens.length * 6) return best;
+  } catch (error) {}
+  return null;
+}
+
+function kizzCanonicalScore(track, canonical) {
+  if (!canonical) return 0;
+  let score = 0;
+  const title = kizzNormalize(track.title)
+    .replace(/^\d+\s+/, '')
+    .replace(/\s+(feat|featuring|ft)\s+.*$/, '');
+  const artist = kizzNormalize(track.artist);
+  if (title === kizzNormalize(canonical.title)) score += 45;
+  else if (title.indexOf(kizzNormalize(canonical.title)) !== -1) score += 15;
+  if (artist === kizzNormalize(canonical.artist)) score += 45;
+  else if (artist.indexOf(kizzNormalize(canonical.artist)) !== -1 ||
+           kizzNormalize(canonical.artist).indexOf(artist) !== -1) score += 15;
+  if (canonical.duration > 0 && track.duration > 0) {
+    const diff = Math.abs(track.duration - canonical.duration);
+    if (diff <= 5) score += 25;
+    else if (diff <= 15) score += 12;
+    else if (diff > 60) score -= 18;
+  }
+  return score;
+}
+
 async function kizzSearchTracks(query, limit) {
   const wanted = kizzLimit(limit);
   const text = kizzText(query);
@@ -995,29 +1052,42 @@ async function kizzSearchTracks(query, limit) {
   const cached = kizzSearchCache.get(cacheKey);
   if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.result;
   const perSource = Math.min(20, Math.max(wanted, 12));
+  const identifyPromise = kizzRace(kizzIdentify(text), 3000, null);
   const audiusPromise = kizzRace(kizzSearchAudius(text, perSource), 6000, []);
   const openversePromise = kizzRace(kizzSearchOpenverse(text, perSource), 5000, []);
   const commonsPromise = kizzRace(kizzSearchCommons(text, perSource), 5000, []);
   const hearthisPromise = kizzRace(kizzSearchHearthis(text, perSource), 5000, []);
   const archivePromise = kizzRace(kizzSearchArchive(text, perSource), 9000, []);
   const fastGroups = await Promise.all([audiusPromise, openversePromise, commonsPromise, hearthisPromise]);
+  let canonical = null;
   function rank(groups) {
     const best = new Map();
     groups.forEach(function (tracks) {
       tracks.forEach(function (track) {
         const key = kizzNormalize(track.title) + '|' + kizzNormalize(track.artist);
-        const scored = { track: track, score: kizzScore(track, text) };
+        const scored = { track: track, score: kizzScore(track, text) + kizzCanonicalScore(track, canonical) };
         const existing = best.get(key);
         if (!existing || scored.score > existing.score) best.set(key, scored);
       });
     });
     return Array.from(best.values()).sort(function (a, b) { return b.score - a.score; });
   }
-  let ranked = rank(fastGroups);
-  const hasMainTrack = ranked.length && ranked[0].score >= 110;
+  canonical = await identifyPromise;
+  let extraGroups = [];
+  if (canonical) {
+    const canonicalQuery = canonical.title + ' ' + canonical.artist;
+    if (kizzNormalize(canonicalQuery) !== kizzNormalize(text)) {
+      extraGroups = await Promise.all([
+        kizzRace(kizzSearchAudius(canonicalQuery, perSource), 5000, []),
+        kizzRace(kizzSearchArchive(canonicalQuery, perSource), 6000, [])
+      ]);
+    }
+  }
+  let ranked = rank(fastGroups.concat(extraGroups));
+  const hasMainTrack = ranked.length && ranked[0].score >= 150;
   if (!hasMainTrack || ranked.length < Math.min(wanted, 6)) {
     const archiveTracks = await archivePromise;
-    ranked = rank(fastGroups.concat([archiveTracks]));
+    ranked = rank(fastGroups.concat(extraGroups, [archiveTracks]));
   }
   const tracks = ranked.slice(0, wanted).map(function (entry) { return entry.track; });
   tracks.forEach(function (track) { kizzTrackCache.set(track.id, track); });
@@ -1246,7 +1316,7 @@ async function kizzGetArtist(id) {
 return {
   id: 'kizz-all-songs',
   name: 'kizz All Songs',
-  version: '2.4.0',
+  version: '2.5.0',
   labels: ['ALL SONGS', 'FULL', 'MAIN TRACK', 'FAST'],
   searchTracks: kizzSearchTracks,
   getTrackStreamUrl: kizzGetTrackStreamUrl,
