@@ -1,16 +1,15 @@
 // 8SPINE module: kizz One
 // All kizz sources joined into one module: Audius, Internet Archive,
-// Openverse and Wikimedia Commons. Only full main tracks, no previews,
-// fast play and fast next track. This loader checks for the newest
-// published kizz code on each app start, so updates arrive without
-// reinstalling. An embedded copy is included as a reliable fallback.
+// Openverse, Wikimedia Commons and hearthis.at. Only full main tracks,
+// no previews, fast play and fast next track. This loader checks for
+// the newest published kizz code on each app start, so updates arrive
+// without reinstalling. An embedded copy is included as a fallback.
 
 const embeddedModule = (function () {
 // 8SPINE module: kizz All Songs
-// One search across Audius, Internet Archive, Openverse and Wikimedia Commons.
-// Only full main tracks. No previews. Fast play and fast next track:
-// stream links for the top results are warmed in the background and
-// cached, and search returns early when the main track is already found.
+// One search across Audius, Internet Archive, Openverse, Wikimedia
+// Commons and hearthis.at. Only full main tracks. No previews.
+// Fast play and fast next track through warmed and cached stream links.
 // No account and no API key are needed.
 
 const audiusModule = (function () {
@@ -770,7 +769,7 @@ return {
 })();
 
 
-// Combined search across Audius, Internet Archive, Openverse and Wikimedia Commons.
+// Combined search across Audius, Internet Archive, Openverse, Wikimedia Commons and hearthis.at.
 // Only full main tracks are returned. There are no previews.
 // Covers, remixes and other variants are pushed far down so the main
 // track by the real artist wins whenever a full stream exists.
@@ -780,6 +779,7 @@ const kizzStreamCache = new Map();
 const kizzTrackCache = new Map();
 const kizzOpenverseUrls = new Map();
 const kizzCommonsUrls = new Map();
+const kizzHearthisUrls = new Map();
 let kizzAudiusHostsPromise = null;
 
 function kizzText(value) {
@@ -965,6 +965,36 @@ async function kizzSearchCommons(query, limit) {
   }).filter(Boolean);
 }
 
+
+async function kizzSearchHearthis(query, limit) {
+  const url = 'https://api-v2.hearthis.at/search/?t=' + encodeURIComponent(query) +
+    '&page=1&count=' + Math.min(30, limit * 2);
+  const data = await kizzFetchJson(url, 8000);
+  const rows = Array.isArray(data) ? data : [];
+  const wantsLong = /mix|set|live|session/i.test(query);
+  return rows.filter(function (row) {
+    if (!row || !row.id || !row.title || !row.stream_url) return false;
+    if (String(row.private) === '1') return false;
+    if (row.fan_exclusive_play) return false;
+    const duration = Number(row.duration) || 0;
+    if (!wantsLong && duration > 900) return false;
+    return true;
+  }).slice(0, limit).map(function (row) {
+    const id = 'ht:' + row.id;
+    kizzHearthisUrls.set(id, row.stream_url);
+    return {
+      id: id,
+      title: kizzText(row.title),
+      artist: kizzText(row.user && row.user.username) || 'Unknown artist',
+      album: kizzText(row.genre) || 'hearthis.at',
+      duration: Math.round(Number(row.duration) || 0),
+      albumCover: kizzText(row.artwork_url),
+      source: 'hearthis.at',
+      preview: false
+    };
+  });
+}
+
 async function kizzSearchTracks(query, limit) {
   const wanted = kizzLimit(limit);
   const text = kizzText(query);
@@ -976,8 +1006,9 @@ async function kizzSearchTracks(query, limit) {
   const audiusPromise = kizzRace(kizzSearchAudius(text, perSource), 6000, []);
   const openversePromise = kizzRace(kizzSearchOpenverse(text, perSource), 5000, []);
   const commonsPromise = kizzRace(kizzSearchCommons(text, perSource), 5000, []);
+  const hearthisPromise = kizzRace(kizzSearchHearthis(text, perSource), 5000, []);
   const archivePromise = kizzRace(kizzSearchArchive(text, perSource), 9000, []);
-  const fastGroups = await Promise.all([audiusPromise, openversePromise, commonsPromise]);
+  const fastGroups = await Promise.all([audiusPromise, openversePromise, commonsPromise, hearthisPromise]);
   function rank(groups) {
     const best = new Map();
     groups.forEach(function (tracks) {
@@ -1075,6 +1106,17 @@ async function kizzResolveStream(id, quality) {
     result.track.preview = false;
     return result;
   }
+  if (text.indexOf('ht:') === 0) {
+    const knownUrl = kizzHearthisUrls.get(text);
+    const knownTrack = kizzTrackCache.get(text);
+    if (knownUrl && knownTrack) {
+      return {
+        streamUrl: knownUrl,
+        track: Object.assign({}, knownTrack, { audioQuality: 'HIGH', format: 'MP3' })
+      };
+    }
+    throw new Error('hearthis.at track needs a fresh search');
+  }
   if (text.indexOf('wm:') === 0) {
     const knownUrl = kizzCommonsUrls.get(text);
     const knownTrack = kizzTrackCache.get(text);
@@ -1156,6 +1198,17 @@ async function kizzGetTrackStreamUrl(id, quality) {
 async function kizzGetAlbum(id) {
   const text = kizzText(id);
   if (text.indexOf('aud:') === 0) return audiusModule.getAlbum(text.slice(4));
+  if (text.indexOf('ht:') === 0) {
+    const knownUrl = kizzHearthisUrls.get(text);
+    const knownTrack = kizzTrackCache.get(text);
+    if (knownUrl && knownTrack) {
+      return {
+        streamUrl: knownUrl,
+        track: Object.assign({}, knownTrack, { audioQuality: 'HIGH', format: 'MP3' })
+      };
+    }
+    throw new Error('hearthis.at track needs a fresh search');
+  }
   if (text.indexOf('wm:') === 0) {
     const knownUrl = kizzCommonsUrls.get(text);
     const knownTrack = kizzTrackCache.get(text);
@@ -1201,7 +1254,7 @@ async function kizzGetArtist(id) {
 return {
   id: 'kizz-all-songs',
   name: 'kizz All Songs',
-  version: '2.3.0',
+  version: '2.4.0',
   labels: ['ALL SONGS', 'FULL', 'MAIN TRACK', 'FAST'],
   searchTracks: kizzSearchTracks,
   getTrackStreamUrl: kizzGetTrackStreamUrl,
